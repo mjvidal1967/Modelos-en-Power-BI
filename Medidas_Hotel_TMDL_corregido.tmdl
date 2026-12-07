@@ -1,0 +1,222 @@
+createOrReplace
+
+	ref table Medidas
+
+		/// Cuenta las reservas visibles en el contexto de filtro.
+		measure 'Total Reservas' = COUNTROWS ( FactBookings )
+			formatString: #,0
+			displayFolder: 01 - Volumen
+
+		/// Cuenta las reservas que no constan como canceladas.
+		measure 'Reservas No Canceladas' = CALCULATE ( [Total Reservas], FactBookings[is_canceled] = 0 )
+			formatString: #,0
+			displayFolder: 01 - Volumen
+
+		/// Suma el número total de huéspedes declarados.
+		measure 'Huéspedes' = SUM ( FactBookings[TotalGuests] )
+			formatString: #,0
+			displayFolder: 01 - Volumen
+
+		/// Suma el número de adultos.
+		measure 'Adultos' = SUM ( FactBookings[adults] )
+			formatString: #,0
+			displayFolder: 01 - Volumen
+
+		/// Suma niños y bebés.
+		measure 'Niños y Bebés' = SUM ( FactBookings[children] ) + SUM ( FactBookings[babies] )
+			formatString: #,0
+			displayFolder: 01 - Volumen
+
+		/// Calcula el tamaño medio del grupo por reserva.
+		measure 'Huéspedes por Reserva' = DIVIDE ( [Huéspedes], [Total Reservas] )
+			formatString: 0.00
+			displayFolder: 01 - Volumen
+
+		/// Cuenta las reservas canceladas.
+		measure 'Reservas Canceladas' = CALCULATE ( [Total Reservas], FactBookings[is_canceled] = 1 )
+			formatString: #,0
+			displayFolder: 02 - Cancelación
+
+		/// Calcula el porcentaje de reservas canceladas.
+		measure 'Tasa Cancelación' = DIVIDE ( [Reservas Canceladas], [Total Reservas] )
+			formatString: 0.0%
+			displayFolder: 02 - Cancelación
+
+		/// Calcula el porcentaje de reservas no canceladas.
+		measure 'Tasa No Cancelación' = DIVIDE ( [Reservas No Canceladas], [Total Reservas] )
+			formatString: 0.0%
+			displayFolder: 02 - Cancelación
+
+		/// Referencia global que conserva fecha y hotel, pero elimina las dimensiones explicativas indicadas.
+		measure 'Tasa Cancelación Global' = ```
+			CALCULATE ( [Tasa Cancelación], REMOVEFILTERS ( DimCountry ), REMOVEFILTERS ( DimMarketSegment ), REMOVEFILTERS ( DimDistributionChannel ), REMOVEFILTERS ( DimCustomerType ), REMOVEFILTERS ( DimDepositType ) )
+			```
+			formatString: 0.0%
+			displayFolder: 02 - Cancelación
+
+		/// Compara la tasa actual con la referencia global; 1,20 equivale a un 20 % por encima.
+		measure 'Índice Cancelación vs Global' = DIVIDE ( [Tasa Cancelación], [Tasa Cancelación Global] )
+			formatString: 0.00\x
+			displayFolder: 02 - Cancelación
+
+		/// Suma las noches asociadas a todas las reservas.
+		measure 'Noches Reservadas' = SUM ( FactBookings[TotalNights] )
+			formatString: #,0
+			displayFolder: 03 - Estancia
+
+		/// Suma las noches de las reservas no canceladas.
+		measure 'Noches No Canceladas' = CALCULATE ( [Noches Reservadas], FactBookings[is_canceled] = 0 )
+			formatString: #,0
+			displayFolder: 03 - Estancia
+
+		/// Calcula el promedio de noches por reserva.
+		measure 'Estancia Media' = AVERAGE ( FactBookings[TotalNights] )
+			formatString: 0.00
+			displayFolder: 03 - Estancia
+
+		/// Calcula los días medios de antelación de la reserva.
+		measure 'Antelación Media' = AVERAGE ( FactBookings[lead_time] )
+			formatString: 0.0 "días"
+			displayFolder: 03 - Estancia
+
+		/// Suma las peticiones especiales registradas.
+		measure 'Peticiones Especiales' = SUM ( FactBookings[total_of_special_requests] )
+			formatString: #,0
+			displayFolder: 03 - Estancia
+
+		/// Calcula el promedio de peticiones especiales por reserva.
+		measure 'Peticiones por Reserva' = DIVIDE ( [Peticiones Especiales], [Total Reservas] )
+			formatString: 0.00
+			displayFolder: 03 - Estancia
+
+		/// Cuenta las reservas de clientes repetidores.
+		measure 'Reservas Repetidores' = CALCULATE ( [Total Reservas], FactBookings[is_repeated_guest] = 1 )
+			formatString: #,0
+			displayFolder: 03 - Estancia
+
+		/// Calcula el peso de las reservas de clientes repetidores.
+		measure 'Porcentaje Repetidores' = DIVIDE ( [Reservas Repetidores], [Total Reservas] )
+			formatString: 0.0%
+			displayFolder: 03 - Estancia
+
+		/// Cuenta las reservas que requieren al menos una plaza de aparcamiento.
+		measure 'Reservas con Parking' = CALCULATE ( [Total Reservas], FactBookings[required_car_parking_spaces] > 0 )
+			formatString: #,0
+			displayFolder: 03 - Estancia
+
+		/// Calcula el porcentaje de reservas con parking.
+		measure 'Porcentaje con Parking' = DIVIDE ( [Reservas con Parking], [Total Reservas] )
+			formatString: 0.0%
+			displayFolder: 03 - Estancia
+
+		/// Cuenta las reservas cuyo tipo de habitación asignado difiere del reservado.
+		measure 'Reservas con Cambio Habitación' = CALCULATE ( [Total Reservas], FactBookings[RoomChanged] = TRUE () )
+			formatString: #,0
+			displayFolder: 03 - Estancia
+
+		/// Calcula la proporción de reservas con cambio de habitación.
+		measure 'Porcentaje Cambio Habitación' = DIVIDE ( [Reservas con Cambio Habitación], [Total Reservas] )
+			formatString: 0.0%
+			displayFolder: 03 - Estancia
+
+		/// Calcula la tarifa diaria media registrada; no equivale a RevPAR.
+		measure 'ADR Medio' = AVERAGE ( FactBookings[adr] )
+			formatString: #,0.00 €
+			displayFolder: 04 - ADR y valor
+
+		/// Suma ADR por noches; es un proxy analítico y no ingreso contable.
+		measure 'Valor Alojamiento Estimado' = SUM ( FactBookings[EstimatedRoomValue] )
+			formatString: #,0 €
+			displayFolder: 04 - ADR y valor
+
+		/// Calcula el valor estimado vinculado a reservas no canceladas.
+		measure 'Valor Estimado No Cancelado' = CALCULATE ( [Valor Alojamiento Estimado], FactBookings[is_canceled] = 0 )
+			formatString: #,0 €
+			displayFolder: 04 - ADR y valor
+
+		/// Calcula el valor potencial asociado a reservas canceladas; no representa necesariamente pérdida real.
+		measure 'Valor Potencial Cancelado' = CALCULATE ( [Valor Alojamiento Estimado], FactBookings[is_canceled] = 1 )
+			formatString: #,0 €
+			displayFolder: 04 - ADR y valor
+
+		/// Calcula la proporción del valor estimado correspondiente a reservas canceladas.
+		measure 'Porcentaje Valor Cancelado' = DIVIDE ( [Valor Potencial Cancelado], [Valor Alojamiento Estimado] )
+			formatString: 0.0%
+			displayFolder: 04 - ADR y valor
+
+		/// Obtiene las reservas del mismo periodo del año anterior según la fecha activa.
+		measure 'Reservas LY' = CALCULATE ( [Total Reservas], SAMEPERIODLASTYEAR ( DimDate[Date] ) )
+			formatString: #,0
+			displayFolder: 05 - Inteligencia temporal
+
+		/// Calcula el cambio absoluto frente al mismo periodo del año anterior.
+		measure 'Variación Reservas YoY' = [Total Reservas] - [Reservas LY]
+			formatString: +#,0;-#,0;0
+			displayFolder: 05 - Inteligencia temporal
+
+		/// Calcula el cambio porcentual interanual.
+		measure 'Variación Reservas YoY %' = DIVIDE ( [Variación Reservas YoY], [Reservas LY] )
+			formatString: +0.0%;-0.0%;0.0%
+			displayFolder: 05 - Inteligencia temporal
+
+		/// Obtiene la tasa de cancelación del mismo periodo del año anterior.
+		measure 'Tasa Cancelación LY' = CALCULATE ( [Tasa Cancelación], SAMEPERIODLASTYEAR ( DimDate[Date] ) )
+			formatString: 0.0%
+			displayFolder: 05 - Inteligencia temporal
+
+		/// Calcula la diferencia interanual de la tasa de cancelación en puntos porcentuales.
+		measure 'Variación Tasa Cancelación pp' = ( [Tasa Cancelación] - [Tasa Cancelación LY] ) * 100
+			formatString: +0.0 "pp";-0.0 "pp";0.0 "pp"
+			displayFolder: 05 - Inteligencia temporal
+
+		/// Acumula las reservas desde el inicio del año.
+		measure 'Reservas Acumuladas YTD' = TOTALYTD ( [Total Reservas], DimDate[Date] )
+			formatString: #,0
+			displayFolder: 05 - Inteligencia temporal
+
+		/// Acumula el valor de alojamiento estimado desde el inicio del año.
+		measure 'Valor Estimado YTD' = TOTALYTD ( [Valor Alojamiento Estimado], DimDate[Date] )
+			formatString: #,0 €
+			displayFolder: 05 - Inteligencia temporal
+
+		/// Activa la relación inactiva con BookingDate para analizar cuándo se efectuaron las reservas.
+		measure 'Reservas por Fecha de Reserva' = CALCULATE ( [Total Reservas], USERELATIONSHIP ( DimDate[Date], FactBookings[BookingDate] ) )
+			formatString: #,0
+			displayFolder: 05 - Inteligencia temporal
+
+		/// Calcula la media móvil diaria de cancelaciones durante los últimos 28 días.
+		measure 'Cancelaciones Media Móvil 28D' = AVERAGEX ( DATESINPERIOD ( DimDate[Date], MAX ( DimDate[Date] ), -28, DAY ), [Reservas Canceladas] )
+			formatString: 0.00
+			displayFolder: 05 - Inteligencia temporal
+
+		/// Calcula la media móvil diaria de reservas durante los últimos 28 días.
+		measure 'Reservas Media Móvil 28D' = AVERAGEX ( DATESINPERIOD ( DimDate[Date], MAX ( DimDate[Date] ), -28, DAY ), [Total Reservas] )
+			formatString: 0.00
+			displayFolder: 05 - Inteligencia temporal
+
+		/// Ordena los segmentos seleccionados desde la mayor hasta la menor tasa de cancelación.
+		measure 'Ranking Segmento por Cancelación' = RANKX ( ALLSELECTED ( DimMarketSegment[MarketSegment] ), [Tasa Cancelación], , DESC, DENSE )
+			formatString: 0
+			displayFolder: 06 - Rankings y comparativas
+
+		/// Cuenta las reservas marcadas por las reglas de calidad definidas.
+		measure 'Reservas con Datos Problemáticos' = CALCULATE ( [Total Reservas], FactBookings[DataQualityFlag] = 1 )
+			formatString: #,0
+			displayFolder: 07 - Calidad
+
+		/// Calcula la proporción de registros que requieren cautela analítica.
+		measure 'Porcentaje Datos Problemáticos' = DIVIDE ( [Reservas con Datos Problemáticos], [Total Reservas] )
+			formatString: 0.00%
+			displayFolder: 07 - Calidad
+
+		/// Calcula el porcentaje de reservas con país informado.
+		measure 'Cobertura País Conocido' = 1 - DIVIDE ( CALCULATE ( [Total Reservas], DimCountry[Country] = "Unknown" ), [Total Reservas] )
+			formatString: 0.00%
+			displayFolder: 07 - Calidad
+
+		/// Genera un título dinámico según los filtros de hotel y fecha.
+		measure 'Título Dinámico' = ```
+			"Demanda hotelera · " & COALESCE ( SELECTEDVALUE ( DimHotel[Hotel] ), "Todos los hoteles" ) & " · " & FORMAT ( MIN ( DimDate[Date] ), "dd MMM yyyy" ) & " - " & FORMAT ( MAX ( DimDate[Date] ), "dd MMM yyyy" )
+			```
+			formatString: @
+			displayFolder: 08 - UX y títulos
